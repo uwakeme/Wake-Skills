@@ -4,3 +4,6 @@
 
 # 内部设计文档（plans/specs），不随 GitHub Pages 发布
 docs/superpowers/
+
+# pre-commit 钩子的临时快照目录（正常由 trap 清理，钩子被强杀时残留）
+.pre-commit.*

@@ -47,6 +47,8 @@
 
 ## 拍摄手段（能力阶梯，取第一条命中的）
 
+> **平台说明**：下面的 PowerShell、`Copy-Item` 和 Windows Chrome / Edge 路径仅是 Windows 示例，不是跨平台通用命令。其他平台请用对应 shell 的拷贝命令、本机 Chrome / Chromium / Edge 的实际可执行文件路径，以及该平台的路径写法。
+
 ### 路径 A：内置浏览器（桌面候选首选）
 
 能交互（点导航、填表单）、能复用登录态。
@@ -59,7 +61,11 @@
    - ⇒ 先 `wait`（参数是 **`timeout`**，不是 `duration`）再截图：`{"action":"wait","input":{"timeout":3000}}`
 4. `screenshot`（`scope: "viewport"`）⇒ 返回 `userDelivery.filePath`
    - ⚠️ 截图动作**只接受 `scope`**，传 `path` 会报错 ⇒ 产物落在运行时目录，**必须拷进项目**
-5. `Copy-Item -LiteralPath "<filePath>" -Destination "<project>/assets/screenshots/<name>.png"`
+5. Windows / PowerShell 下拷进项目（其他平台用对应 shell 的复制命令）：
+
+   ```powershell
+   Copy-Item -LiteralPath "<filePath>" -Destination "<project>/assets/screenshots/<name>.png"
+   ```
 6. 关键子页面：从导航栏链接取路径，逐个打开 + 截图
 
 ### 路径 B：无头 Chrome（降级 / 移动端唯一手段）
@@ -68,7 +74,7 @@
 & 'C:\Program Files\Google\Chrome\Application\chrome.exe' --headless=new --disable-gpu --hide-scrollbars --virtual-time-budget=4000 --screenshot="<project>/assets/screenshots/<name>.png" --window-size=390,844 "http://127.0.0.1:<port>/"
 ```
 
-- Chrome 不在这条路径 ⇒ 试 Edge：`C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`
+- Windows 下 Chrome 不在这条路径 ⇒ 试 Edge：`C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`。其他平台使用本机 Chrome / Chromium / Edge 的实际路径，不要照搬 Windows 路径
 - `--virtual-time-budget=4000` 让 SPA 有时间水合，否则拍到加载态
 - `--window-size` 决定视口；**移动端 390×844**、桌面 1280×720
 - 这条路径**直写**目标路径，不需要拷贝步骤
@@ -103,7 +109,7 @@
 | 浏览器工具不可用 | 降级到无头 Chrome |
 | 无头 Chrome 也不可用 | 跳过本步 |
 | 拍出来是空白 / 加载态 | 先 `wait` 再重拍一次；仍不行则弃用该候选（实测：浏览器立刻截图会拍到加载态） |
-| 用户中途说「不要截图了」 | 删掉已落盘的截图 + 移除 README 引用，不追问 |
+| 用户中途说「不要截图了」 | 只删除本次任务新建且确认归属的截图；已有或归属不明的文件仅移除 README 引用，不擅自删除，不追问 |
 
 ---
 

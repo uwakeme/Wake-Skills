@@ -123,7 +123,7 @@ git describe --tags --abbrev=0        # 最新 tag（供 version 展示）
 
 - ui-ux-pro-max 和 frontend-design **同时命中就同时用**——前者决定"长什么样"（design tokens + 章节建议），后者管"怎么写得好看"（实现时的排版、层次、细节工艺），职责不冲突
 - 同类多个命中（frontend-design 和 superdesign 都装了）取一个即可，优先 frontend-design
-- 环境没有 Skill 工具时，退回按常见安装路径直接读它的 SKILL.md 并遵循（`~/.agents/skills/`、`~/.claude/skills/`、插件缓存目录）
+- 环境没有 Skill 工具时，退回按常见安装路径直接读它的 SKILL.md 并遵循（`~/.agents/skills/`、`~/.claude/skills/`、`~/.mavis/skills/`、插件缓存目录）
 - companion skill 加载失败或执行报错 → 降级到内置基线，报告里说明原因，**不阻塞主流程**
 
 **记录美感来源**（companion 名称 + 它给的关键决策，或基线方向 A/B/C），Step 6 报告要用。
@@ -159,7 +159,7 @@ git describe --tags --abbrev=0        # 最新 tag（供 version 展示）
 ### Step 6 — 写入并报告
 
 1. **输出位置**：默认 `<project-root>/docs/index.html`；`docs/` 被文档框架占用（Step 1 检出 mkdocs.yml / docusaurus.config.* 等且 docs/ 是其内容目录）→ 写 `homepage/index.html` 并在报告里说明
-2. 已有同名文件 → 先备份 `<file>.bak`；`.bak` 已存在改用带时间戳的 `<file>.<YYYYMMDD-HHMMSS>.bak`，绝不覆盖旧备份
+2. 已有同名文件 → 先备份到**发布目录之外**：`<project-root>/.homepage-backup/<文件名>.<YYYYMMDD-HHMMSS>.bak`（`docs/` 会被 GitHub Pages 整目录发布，备份留在里面等于把旧主页一起公开）；备份目录不提交，同名备份已存在就换时间戳，绝不覆盖旧备份
 3. 页面引用的本地图片拷贝到 `docs/assets/`（与 index.html 同级），README 原引用不动
 4. 输出报告：
 
@@ -214,20 +214,34 @@ options:
 
 **策略 B 流程（独立 gh-pages 分支）**：
 
-发布拷贝进孤立分支，**全程用 git worktree 在临时目录操作，绝不切换用户工作区的分支**：
+发布拷贝进独立 gh-pages 分支，**全程用 git worktree 在临时目录操作，绝不切换用户工作区的分支**：
 
 1. 本地 `docs/index.html` 保留为**预览副本**（不提交进 main，报告里说明它的角色）
-2. 准备 worktree：
+2. **先检测远端 gh-pages，再决定检出还是建孤立分支**；本地分支状态不能代替远端检测：
 
    ```bash
-   # 首次（gh-pages 不存在）：建孤儿分支
-   git worktree add --detach .pages-tmp HEAD
-   git -C .pages-tmp switch --orphan gh-pages
-   # 非首次（gh-pages 已存在）：直接检出
-   git worktree add .pages-tmp gh-pages
+   git ls-remote --exit-code --heads origin gh-pages
+   # 退出码 0：远端已有 gh-pages；2：远端确实没有；其他错误：停下报告，不能当作不存在
    ```
 
-3. 把 `docs/index.html` 拷为 `.pages-tmp/index.html`（分支根目录），图片拷到 `.pages-tmp/assets/`；孤儿分支首次提交时 worktree 里残留的旧文件都是未跟踪状态，**只 add 拷贝进去的文件**
+   - 远端已有 → 先 fetch，再检出：
+
+     ```bash
+     # 用普通 fetch：显式 refspec（gh-pages:refs/remotes/origin/gh-pages）在远端分支被重写后
+     # 会因非快进被拒；普通 fetch 走默认 refspec，会强制更新 origin/gh-pages 跟踪引用
+     git fetch origin gh-pages
+     # 本地已有 gh-pages：git worktree add .pages-tmp gh-pages
+     # 本地没有 gh-pages：git worktree add -b gh-pages .pages-tmp origin/gh-pages
+     ```
+
+   - 远端没有 → 建孤立分支；若本地已有同名分支，停下询问，不擅自重建：
+
+     ```bash
+     git worktree add --detach .pages-tmp HEAD
+     git -C .pages-tmp switch --orphan gh-pages
+     ```
+
+3. 把 `docs/index.html` 拷为 `.pages-tmp/index.html`（分支根目录），图片拷到 `.pages-tmp/assets/`；孤立分支首次提交时 worktree 里残留的旧文件都是未跟踪状态，**只 add 拷贝进去的文件**
 4. 在 worktree 内 commit（如 `docs: publish project homepage`）→ `git push origin gh-pages`——绝不 `--force`；分支已存在且落后远端被拒时停下报告
 5. `git worktree remove --force .pages-tmp`
 6. Pages 源 = `gh-pages` + `/`
@@ -253,7 +267,7 @@ gh api repos/<user>/<repo>/pages -X POST -f 'source[branch]=<分支>' -f 'source
 - 用户选"只 commit + push"或 gh 不可用 → 按所选策略执行 commit/push 部分，附网页开启路径：`Settings → Pages → Build and deployment → Source: Deploy from a branch → <分支> + <路径>`（策略 B 还需先在本地完成 worktree 推送，或说明手工步骤）
 - 连 push 条件都不满足（无 remote、无写权限）→ 停在 commit，报告手动步骤
 - 用户选"不部署" → 什么都不做，报告里给建议的提交说明
-- 策略 B 下 worktree 创建失败（磁盘 / 权限）→ 回退策略 A 流程并说明原因
+- 策略 B 下 worktree 创建失败（磁盘 / 权限）→ 停下报告失败原因并询问用户如何处理；不得静默回退策略 A
 
 ### Step 8 — 回填主页地址（可选，先问后动手）
 
@@ -283,7 +297,7 @@ options:
   2. 否则插到 H1 正下方（空一行 + 链接行）
   3. 没有 H1 → 插到文件最开头
 - 插入内容：
-  - 有徽章行 → 追加同风格 shields 徽章：`<a href="<url>"><img src="https://img.shields.io/badge/Homepage-<color>?style=flat-square" alt="Homepage"></a>`（徽章文案用英文：shields 路径对非 ASCII 不稳，中文 README 里混一枚英文徽章是常态）
+  - 有徽章行 → 追加同风格 shields 徽章：`<a href="<url>"><img src="https://img.shields.io/badge/Homepage-online-<color>?style=flat-square" alt="Homepage"></a>`（`<color>` 换成 shields 支持的颜色名，如 `brightgreen`；徽章文案用英文：shields 路径对非 ASCII 不稳，中文 README 里混一枚英文徽章是常态）
   - 无徽章行 → 插一行 Markdown 链接，文案跟随 README 主语言：中文 `[在线主页](<url>)`，英文 `[Homepage](<url>)`
 - **幂等**：插入时在该行末尾加一个不可见的 HTML 注释 `<!-- homepage-craft:homepage -->`。重跑时先搜这个标记——命中就**原地替换那一行的地址**，绝不追加第二行；没有标记但正文里已经出现同一个 URL，同样算已加过，不重复插
 - 提交：README 改动**单独一次 commit**（只 add 这一个 README 文件，绝不 `git add -A`），说明跟随仓库风格（如 `docs: link project homepage in README`），随后 push 当前分支；push 被拒就停下报告，改动原样留在工作区
@@ -336,7 +350,8 @@ options:
 | 同意部署但 `gh` 未安装 / 未登录 | 降级为"只 commit + push"，附网页开启 Pages 的步骤，提示 `gh auth login` 可解锁全自动 |
 | push 被拒（落后远端 / 分支保护） | 停下报告原因，不 force push、不自动 pull rebase，由用户处理 |
 | 仓库已有 Pages 且源不同 | 询问后再决定，绝不静默切换（会顶掉现有站点）；A/B 策略互切同此处理 |
-| 策略 B 下 worktree 创建失败（磁盘 / 权限） | 回退策略 A 流程并说明原因 |
+| 策略 B 的远端 gh-pages 检测失败（网络 / 权限等，并非明确不存在） | 停下报告，不把检测失败当作远端无分支，也不擅自新建孤立分支 |
+| 策略 B 下 worktree 创建失败（磁盘 / 权限） | 停下报告失败原因并询问用户如何处理；不得静默回退策略 A |
 | 策略 B 下 gh-pages 已存在且落后远端、push 被拒 | 停下报告，不 force push；提示用户先同步该分支 |
 | remote 不是 GitHub（GitLab / 自建） | 跳过自动部署，给对应平台的 Pages 手动指引 |
 | 产物不在 `docs/`（框架占用 / 远程模式） | 自动部署不适用，报告说明手动发布方式 |
@@ -384,9 +399,13 @@ options:
 
 **输入**：用户选择自动部署，并在询问 2 里选"独立 gh-pages 分支"，理由是要保持 main 只放源码
 
-**操作**：`git worktree add --detach .pages-tmp HEAD` → worktree 内 `switch --orphan gh-pages` → 拷贝 `docs/index.html` 为分支根 `index.html` → 只 add 该文件 → commit + push origin gh-pages → `worktree remove --force` → gh api 开启 Pages（gh-pages + /）→ 轮询构建
+**操作**：`git ls-remote --exit-code --heads origin gh-pages` 检测远端 → 远端不存在且本地无同名分支时，`git worktree add --detach .pages-tmp HEAD` → worktree 内 `switch --orphan gh-pages` → 拷贝 `docs/index.html` 为分支根 `index.html` → 只 add 该文件 → commit + push origin gh-pages → `worktree remove --force` → gh api 开启 Pages（gh-pages + /）→ 轮询构建。若远端已有 gh-pages，则先 fetch 再检出现有分支，不建孤立分支
 
 **输出**：站点源为 gh-pages 分支；main 未新增任何页面文件，本地 `docs/index.html` 保留为预览副本（报告注明）；公开 URL 照常给出
+
+**输入**：用户选择策略 B，但临时 worktree 因磁盘或权限问题创建失败
+
+**操作**：停下报告失败原因并询问用户如何处理，不静默改成策略 A
 
 **输入**：主页部署完成，Pages 返回 `html_url` = `https://www.uwakeme.top/foo/`（账号级自定义域名，不是 `<user>.github.io`）；用户在回填询问里选了"两项都做"
 

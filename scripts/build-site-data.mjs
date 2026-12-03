@@ -15,17 +15,27 @@ const SKILLS_JSON = join(REPO, 'docs', 'skills.json');
 const README = join(REPO, 'README.md');
 const FALLBACK_REPO = { user: 'uwakeme', repo: 'wake-skills', branch: 'main' };
 
-function gitOutput(args) {
+function gitOutput(args, cwd = REPO) {
   try {
-    return execFileSync('git', args, { cwd: REPO, encoding: 'utf8' }).trim();
+    return execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
   } catch {
     return '';
   }
 }
 
-function parseGitHubUrl(remote) {
-  const m = /(?:github\.com[:/])([^/]+)\/([^/.]+)/.exec(remote || '');
+export function parseGitHubUrl(remote) {
+  const m = /^(?:(?:https?|ssh|git):\/\/(?:git@)?github\.com[/:]|git@github\.com:)([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/.exec(remote || '');
   return m ? { user: m[1], repo: m[2] } : { user: FALLBACK_REPO.user, repo: FALLBACK_REPO.repo };
+}
+
+export function validateSkillEntry(entry, seen = new Set()) {
+  if (!entry || typeof entry.name !== 'string' || !/^[a-z0-9][a-z0-9-]*$/.test(entry.name)) {
+    return 'name 必须是小写字母、数字与连字符，且不能以连字符开头';
+  }
+  if (seen.has(entry.name)) return `name="${entry.name}" 重复登记`;
+  if (entry.source !== `./${entry.name}`) return `source 必须为 "./${entry.name}"，不能指向目录外`;
+  seen.add(entry.name);
+  return '';
 }
 
 /**
@@ -33,8 +43,8 @@ function parseGitHubUrl(remote) {
  * 在特性分支上跑 build 也不该把 /tree/<特性分支> 写进主页和安装命令——
  * 那些链接是要给公开访客点的，分支一合并就没了。
  */
-function publishBranch() {
-  const head = gitOutput(['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']);
+function publishBranch(repoRoot) {
+  const head = gitOutput(['symbolic-ref', '--short', 'refs/remotes/origin/HEAD'], repoRoot);
   return head.replace(/^origin\//, '') || FALLBACK_REPO.branch;
 }
 
@@ -42,15 +52,19 @@ function publishBranch() {
 export function buildSkillRecords(repoRoot) {
   const warnings = [];
   const marketplace = JSON.parse(readFileSync(join(repoRoot, '.claude-plugin', 'marketplace.json'), 'utf8'));
+  if (!Array.isArray(marketplace.plugins)) throw new Error('marketplace.json 的 plugins 必须是数组');
   const version = marketplace.version ?? '';
   const readme = existsSync(join(repoRoot, 'README.md'))
     ? readFileSync(join(repoRoot, 'README.md'), 'utf8') : '';
-  const { user, repo } = parseGitHubUrl(gitOutput(['remote', 'get-url', 'origin']));
+  const { user, repo } = parseGitHubUrl(gitOutput(['remote', 'get-url', 'origin'], repoRoot));
   const base = `https://github.com/${user}/${repo}`;
-  const branch = publishBranch();
+  const branch = publishBranch(repoRoot);
 
   const records = [];
-  for (const entry of marketplace.plugins ?? []) {
+  const seen = new Set();
+  for (const entry of marketplace.plugins) {
+    const invalid = validateSkillEntry(entry, seen);
+    if (invalid) throw new Error(`marketplace 条目无效：${invalid}`);
     const name = entry.name;
     const dir = join(repoRoot, name);
     if (!existsSync(dir)) {
@@ -66,10 +80,11 @@ export function buildSkillRecords(repoRoot) {
       const { fields } = parseFrontmatter(readFileSync(mdPath, 'utf8'));
       // description 是保留换行的多行字符串，触发词/反触发都靠行首锚定，不要压平。
       const desc = fields.description ?? '';
+      if (!desc.trim()) warnings.push(`"${name}" 的 SKILL.md 缺 frontmatter description，未回落 README`);
       triggers = extractTriggersFromSkillMd(desc);
       if (triggers.length) {
         triggerSource = 'skill-md';
-      } else {
+      } else if (desc.trim()) {
         triggers = extractTriggersFromReadme(readme, name);
         if (triggers.length) triggerSource = 'readme';
       }
@@ -179,62 +194,94 @@ export function injectInlineData(html, payload) {
  * 已有段落只更新标题行的版本号与「触发词：」行；
  * marketplace 里有、README 里没有的 skill 自动补一个骨架段落（描述留空待人工写）。
  */
-export function injectReadme(readme, records) {
-  let out = readme;
+export function injectReadme(readme, records, warnings = []) {
   const eol = /\r\n/.test(readme) ? '\r\n' : '\n';
+  const lines = readme.split(/\r?\n/);
   const present = new Set();
+  let fenced = [];
 
+  function updateFences() {
+    let marker = '';
+    fenced = lines.map((line) => {
+      const m = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+      if (!marker) {
+        if (m) marker = m[1];
+        return Boolean(m);
+      }
+      if (m && m[1][0] === marker[0] && m[1].length >= marker.length && /^ {0,3}(`+|~+)\s*$/.test(line)) {
+        marker = '';
+      }
+      return true;
+    });
+  }
+
+  updateFences();
   for (const r of records) {
     const key = escapeRegExp(r.name);
-    // 标题行必须行内锚定：\s* 会跨过换行把描述段落的第一个词吃掉，
-    // 那等于改写手写段落。只吞标题行自己的尾巴（旧版本号），并用函数式
-    // 替换避免版本号里的 $ 被当成替换模式。
-    const head = new RegExp(`(###\\s*\\[${key}\\]\\([^)]*\\))[^\\S\\n]*[^\\n]*`);
-    const hasHead = head.test(out);
-    if (hasHead) {
-      present.add(r.name);
-      out = out.replace(head, (_m, g1) => `${g1} \`v${r.version}\``);
+    const head = new RegExp(`^(###\\s*\\[${key}\\]\\([^)]*\\))[^\\S\\n]*[^\\n]*`);
+    let headIndex = -1;
+    for (let i = 0; i < lines.length; i += 1) {
+      if (!fenced[i] && head.test(lines[i])) { headIndex = i; break; }
     }
-    const segRe = new RegExp(
-      `(###\\s*\\[${key}\\]\\([^)]*\\)[\\s\\S]*?)(?=\\n###\\s|\\n##\\s|$)`,
-    );
-    const seg = out.match(segRe);
-    if (!seg) continue;
-    const line = r.triggers.length
+    if (headIndex === -1) continue;
+    present.add(r.name);
+    lines[headIndex] = lines[headIndex].replace(head, (_m, g1) => `${g1} \`v${r.version}\``);
+
+    let end = headIndex + 1;
+    while (end < lines.length && (fenced[end] || !/^#{2,3}\s/.test(lines[end]))) end += 1;
+    let triggerIndex = -1;
+    for (let i = headIndex + 1; i < end; i += 1) {
+      if (!fenced[i] && lines[i].startsWith('触发词：')) { triggerIndex = i; break; }
+    }
+    const triggerLine = r.triggers.length
       ? `触发词：${r.triggers.map((t) => `\`${t}\``).join('、')}。`
       : '';
-    // 两处替换都必须是函数式：触发词里出现 $& / $` / $1 / $' 时，
-    // 字符串替换会把整段匹配（连同手写描述）复制回结果，等于篡改手写段落。
-    const body = line
-      ? seg[0].replace(/\n触发词：[^\n]*/, () => `\n${line}`)
-      : seg[0].replace(/\n触发词：[^\n]*/, '');
-    out = out.replace(seg[0], () => body);
+    if (triggerIndex !== -1) {
+      if (triggerLine) lines[triggerIndex] = triggerLine;
+      else lines.splice(triggerIndex, 1);
+    } else if (triggerLine) {
+      let insertAt = end;
+      while (insertAt > headIndex + 1 && lines[insertAt - 1].trim() === '') insertAt -= 1;
+      lines.splice(insertAt, 0, '', triggerLine);
+    }
+    updateFences();
   }
 
-  // 补齐缺失的段落：新 skill 也该立刻出现在 README 里，而不是等人工想起来加。
-  // 只生成骨架（标题行 + 触发词行），描述段落留空并标注待补——那是人工内容，
-  // 脚本不替你编。顺序跟随 marketplace 的登记顺序，插在该段末尾。
   const missing = records.filter((r) => !present.has(r.name));
   if (missing.length) {
-    const section = /(^##\s+当前\s*skill\s*$)([\s\S]*?)(?=^##\s)/m.exec(out);
-    if (section) {
-      const triggerLine = (r) => (r.triggers.length
-        ? `触发词：${r.triggers.map((t) => `\`${t}\``).join('、')}。`
-        : '');
-      const blocks = missing
-        .map((r) => {
-          const t = triggerLine(r);
-          const lines = [`### [${r.name}](./${r.name}) \`v${r.version}\``];
-          if (t) lines.push('', t);
-          else lines.push('', '> 待补：描述段落（人工内容）。');
-          return lines.join(eol);
-        })
-        .join(eol + eol);
-      const rebuilt = `${section[1]}${section[2].replace(/\s*$/, '')}${eol}${eol}${blocks}${eol}${eol}`;
-      out = out.replace(section[0], () => rebuilt);
+    // 段落标题必须逐字是 `### [name](...)`：写成 #### / ## 或裸名字都会被判成"缺失"，
+    // 于是骨架另起一段，README 里出现两份同名段落。先探一遍近似标题，把话说清楚。
+    for (const r of missing) {
+      const loose = new RegExp('^#{1,6}\\s*\\[?' + escapeRegExp(r.name) + '\\]?(?![\\w-])');
+      const hit = lines.find((line, i) => !fenced[i] && loose.test(line));
+      if (hit) {
+        warnings.push('README 里 "' + r.name + '" 的段落标题是「' + hit.trim() + '」，不是 `### [' + r.name + '](./' + r.name + ')` 格式，已另补一段骨架，请手工合并以免重复');
+      }
+    }
+    let start = -1;
+    for (let i = 0; i < lines.length; i += 1) {
+      if (!fenced[i] && /^##\s+当前\s*skill\s*$/.test(lines[i])) { start = i; break; }
+    }
+    if (start === -1) {
+      // 静默不补比不补更糟：AGENTS.md 承诺新 skill 的 README 段落会自动补骨架。
+      warnings.push('README 找不到「## 当前 skill」段，' + missing.length + ' 个 skill 的骨架段落未补：' + missing.map((r) => r.name).join('、'));
+    } else {
+      let sectionEnd = start + 1;
+      while (sectionEnd < lines.length && (fenced[sectionEnd] || !/^##\s/.test(lines[sectionEnd]))) sectionEnd += 1;
+      let insertAt = sectionEnd;
+      while (insertAt > start + 1 && lines[insertAt - 1].trim() === '') insertAt -= 1;
+      const additions = [];
+      for (const r of missing) {
+        additions.push('', `### [${r.name}](./${r.name}) \`v${r.version}\``, '');
+        additions.push(r.triggers.length
+          ? `触发词：${r.triggers.map((t) => `\`${t}\``).join('、')}。`
+          : '> 待补：描述段落（人工内容）。');
+      }
+      additions.push('');
+      lines.splice(insertAt, sectionEnd - insertAt, ...additions);
     }
   }
-  return out;
+  return lines.join(eol);
 }
 
 /** 写入时沿用原文件的主导行尾，避免注入的几行变成裸 LF、把文件搞成混合行尾。 */
@@ -287,11 +334,13 @@ function main() {
   for (const id of counted.missing) warnings.push(`index.html 找不到 id="${id}"，首屏技能数量未更新`);
   const inlined = injectInlineData(counted.html, payload);
   if (!inlined.ok) warnings.push('index.html 缺少 <script type="application/json" id="skill-data">，双击打开将看不到技能列表');
-  // 告警在锚点检查之后再打印，否则这条会被漏掉（静默失败比没有校验更糟）。
-  for (const w of warnings) console.warn(`  告警: ${w}`);
+  const injectionFailed = !injected.ok || !counted.ok || !inlined.ok;
   const readmeSrc = readFileSync(README, 'utf8');
   // 注入的行一律用原文件的行尾，别把 README 写成混合行尾。
-  const readmeOut = withSameEol(readmeSrc, injectReadme(readmeSrc, records));
+  // README 注入自己的告警（找不到「## 当前 skill」段、段落标题格式不对）也并进同一批。
+  const readmeOut = withSameEol(readmeSrc, injectReadme(readmeSrc, records, warnings));
+  // 告警在全部检查之后再打印，否则会有条目被漏掉（静默失败比没有校验更糟）。
+  for (const w of warnings) console.warn(`  告警: ${w}`);
   const targets = [
     [SKILLS_JSON, jsonText],
     [HOMEPAGE, withSameEol(html, inlined.html)],
@@ -303,7 +352,11 @@ function main() {
   for (const r of records) console.log(`  - ${r.name} v${r.version} [${r.category}] 触发来源=${r.triggerSource} 触发词=${r.triggers.length}`);
   if (check) {
     for (const f of drift) console.error(`漂移: ${f}`);
-    if (drift.length) { console.error(`${drift.length} 处漂移，跑 npm run build 同步`); process.exit(1); }
+    if (drift.length) { console.error(`${drift.length} 处漂移，跑 npm run build 同步`); process.exitCode = 1; }
+  }
+  if (injectionFailed) {
+    console.error('主页注入锚点缺失，构建结果不完整');
+    process.exitCode = 1;
   }
 }
 

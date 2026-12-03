@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-17T05:57:56.472Z",
+  "generatedAt": "2026-11-27T03:21:05.748Z",
   "repo": {
     "user": "uwakeme",
     "repo": "wake-skills",
@@ -43,7 +43,7 @@
     },
     {
       "name": "readme-craft",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "category": "documentation",
       "keywords": [
         "readme",
@@ -84,7 +84,7 @@
     },
     {
       "name": "readme-banner",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "category": "design",
       "keywords": [
         "readme",
@@ -121,7 +121,7 @@
     },
     {
       "name": "changelog-craft",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "category": "documentation",
       "keywords": [
         "changelog",
@@ -129,16 +129,15 @@
         "git",
         "skills"
       ],
-      "description": "维护符合 Keep a Changelog 1.1.0 规范、说人话的 CHANGELOG.md。逐笔模式在提交时判定改动是否值得写一条（追加进 Unreleased 并随本次提交），成段模式在发版时把 Unreleased 归段成新版本并对照 git log 补漏。",
+      "description": "维护符合 Keep a Changelog 1.1.0 规范、说人话的 CHANGELOG.md。逐笔模式仅在用户明确要求或项目约定时运行，先展示条目草稿并取得确认，绝不自动提交；成段模式在发版时把 Unreleased 归段成新版本并对照 git log 补漏。",
       "triggers": [
         "生成 CHANGELOG",
         "写 changelog",
         "更新更新日志",
         "这个版本改了啥",
         "整理 release notes",
-        "提交",
-        "commit",
-        "帮我提交这些改动"
+        "提交前更新 CHANGELOG",
+        "这次提交也维护 CHANGELOG"
       ],
       "triggerSource": "skill-md",
       "antiTriggers": [
@@ -154,7 +153,7 @@
     },
     {
       "name": "review-brief",
-      "version": "0.2.2",
+      "version": "0.2.3",
       "category": "productivity",
       "keywords": [
         "code-review",
@@ -188,7 +187,7 @@
     },
     {
       "name": "homepage-craft",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "category": "design",
       "keywords": [
         "homepage",

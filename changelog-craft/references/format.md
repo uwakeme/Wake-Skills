@@ -50,7 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 4. 彻底删了（功能 / 文件 / 导出）？ → **Removed**
 5. 之前的行为是错的，现在对了？ → **Fixed**
 6. 安全漏洞 / 权限问题？ → **Security**
-7. 以上都不是（纯内部改动）？ → **Internal Changes**（本技能扩展类，规范外；一笔带过，成段时可整体删）
+7. 以上都不是（纯内部改动）？ → **Changed** 一笔带过（规范只有六大类，不另设扩展类）
 
 注意：
 

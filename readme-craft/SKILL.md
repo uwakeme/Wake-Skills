@@ -427,14 +427,14 @@ options:
 | 手写 SVG 超 6KB | 删装饰符号 / 角标重写一次；仍超就保留并在报告说明 |
 | 现有 README 已有 banner / logo 图 | 沿用现成的，不生成也不覆盖（见 Step 4.5） |
 | B 路径生图失败 / 产物质量差 | 退回 A 路径手写 SVG，告诉用户原因 |
-| 用户中途说"不要 banner 了" | 删掉 banner 文件 + 移除 README 里的引用，不追问 |
+| 用户中途说"不要 banner 了" | 只删除本次任务新建且确认归属的 banner 文件；已有或归属不明的文件仅移除 README 里的引用，不擅自删除，不追问 |
 | 项目类型不是 web-app / tutorial | 跳过截图，不报告，不影响 README |
 | 没有 dev 命令 / dev server 起不来 | 跳过截图，README 其余照写，报告说明原因 |
 | 截图拍到加载态 / 空白 | 加等待重拍一次；仍不行则弃用该候选 |
 | 截图内容含邮箱 / 真实姓名 / 内部地址 | 不落盘，换页面或跳过 |
 | 页面要求登录 / 有验证码 | 只截公开部分，不代填凭据、不猜验证码 |
 | 浏览器工具不可用 | 降级到无头 Chrome；也没有则跳过本步 |
-| 用户中途说"不要截图了" | 删掉已落盘的截图 + 移除 README 引用，不追问 |
+| 用户中途说"不要截图了" | 只删除本次任务新建且确认归属的截图；已有或归属不明的文件仅移除 README 引用，不擅自删除，不追问 |
 
 ---
 
@@ -478,4 +478,4 @@ options:
 ## Windows (win32) platform notes
 
 流程型 skill：扫描文件、读 manifest、写 README 全用 Read / Write / Glob / Grep 工具。shell 仅用于 git：Step 1 的只读检测（`rev-parse` / `describe` / `remote`）和 Step 1.6 经用户确认的 `git tag` 创建——命令本身跨平台，Git Bash / PowerShell 通用，无需适配。banner 的 A 路径（手写 SVG）同样只用 Write 写文本文件，无平台差异；可选的 `npx svgo` 压缩和 B 路径的生图工具属于外部能力，不可用时按 Step 4.5 降级跳过。
-Step 4.6 的截图步骤会用到 shell（后台起 dev server、无头 Chrome 截图、拷文件），跨平台命令一致；浏览器截图动作本身不用 shell。
+Step 4.6 的截图步骤会用到 shell（后台起 dev server、无头 Chrome 截图、拷文件），命令与可执行文件路径依赖平台，不能承诺跨平台一致。`references/screenshots.md` 里的 PowerShell、`Copy-Item` 和 Windows Chrome / Edge 路径仅是 Windows 示例；其他平台要改用对应 shell 的拷贝命令，以及本机 Chrome / Chromium / Edge 的实际可执行文件路径和路径写法。浏览器截图动作本身不用 shell。

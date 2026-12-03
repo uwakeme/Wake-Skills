@@ -23,10 +23,9 @@ GitHub 渲染 README 里的 `<img src="x.svg">` 时，只清洗 `<script>` 和�
 
 **文字不做持续循环**——持续动会抢注意力，也干扰阅读。
 
-**风格母题**（与仓库视觉口径一致）：
+**风格母题**（与静态产物一致）：
 - 文字**居中**排版
-- **不要圆圈图案**（同心环、圆形装饰都不要）
-- 装饰母题用**直线型**元素：斜向光带、扫描线、斜纹、直角括号
+- 装饰形状不设限；默认推荐**直线型**元素（斜向光带、扫描线、斜纹、直角括号），位移与呼吸更好控制
 
 ---
 
@@ -229,7 +228,7 @@ grep -c 'role="img"' banner.min.svg               # 必须 ≥1
 >
 > ```powershell
 > # probe.ps1
-> $t = Get-Content 'banner.svg' -Raw
+> $t = Get-Content 'banner.svg' -Raw -Encoding UTF8
 > $sel = '.an-b1,.an-b2'
 > function Write-Variant($delay, $out) {
 >   $rule = $sel + ' { animation-play-state: paused !important; animation-delay: ' + $delay + 's !important; }'

@@ -1,6 +1,6 @@
 {
   "name": "readme-banner",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Generate GitHub README header banner. Three paths: let an LLM write clean SVG directly (preferred, small and editable), use image AI (Midjourney / DALL-E / SDXL) and vectorize the output, or layer an SVG animation over an AI-generated base image. Output can be static or carry CSS animation; the skill asks up front how many variants you want and which mix of static and animated.",
   "author": { "name": "uwakeme" },
   "license": "MIT",

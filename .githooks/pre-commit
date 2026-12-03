@@ -12,27 +12,45 @@ set -e
 staged=$(git diff --cached --name-only)
 
 need_build() {
-  echo "$staged" | grep -q -E '(^|/)SKILL\.md$|^\.claude-plugin/marketplace\.json$|^package\.json$|^scripts/|^test/'
+  # 只看会影响生成物的输入：SKILL.md / marketplace.json / package.json / scripts/。
+  # test/ 不影响生成物，改测试不必重建并改写 README 与主页。
+  echo "$staged" | grep -q -E '(^|/)SKILL\.md$|^\.claude-plugin/marketplace\.json$|^package\.json$|^scripts/'
 }
 
 GENERATED="docs/skills.json docs/index.html README.md"
 
-# 脚本自身或测试变更时，也重跑一次确保没有残留漂移
 if need_build; then
-  # build 会整文件重写并 git add 这三个生成物。若它们已有未暂存改动，
-  # 整文件 add 可能把手写内容一并卷入本次提交——先大声警告，由提交者取舍。
-  dirty=$(git diff --name-only -- $GENERATED)
-  if [ -n "$dirty" ]; then
-    echo "pre-commit: 警告——以下生成物有未暂存改动，将被整文件纳入本次提交：" >&2
-    echo "$dirty" >&2
-    echo "如含手写内容，请先单独提交或 stash，避免混入 skill 数据提交。" >&2
-  fi
-  if ! node scripts/build-site-data.mjs; then
+  # 从暂存区导出快照再构建，避免把工作区里未暂存的手写内容带进提交。
+  # 快照放在仓库内，让 git 仍能读到 origin 与默认分支信息。
+  repo_root=$(git rev-parse --show-toplevel)
+  snapshot=$(mktemp -d "$repo_root/.pre-commit.XXXXXX")
+  trap 'rm -rf -- "$snapshot"' EXIT HUP INT TERM
+  git checkout-index --all --prefix="$snapshot/"
+
+  if ! (cd "$snapshot" && node scripts/build-site-data.mjs); then
     echo "pre-commit: build 失败，提交已阻止。修好后再提交。" >&2
     exit 1
   fi
-  # 把生成物一并纳入本次提交
-  git add $GENERATED
+
+  # 先记录哪些生成物在暂存前没有未暂存改动；这些文件可以安全地同步工作区。
+  clean_generated=""
+  for file in $GENERATED; do
+    if git ls-files --error-unmatch -- "$file" >/dev/null 2>&1 && git diff --quiet -- "$file"; then
+      clean_generated="$clean_generated $file"
+    fi
+  done
+
+  # 只把快照里的生成物写入 index，不暂存其它文件。
+  for file in $GENERATED; do
+    blob=$(git hash-object -w "$snapshot/$file")
+    git update-index --cacheinfo "100644,$blob,$file"
+  done
+
+  # 原本干净的生成物同步回工作区，避免提交后反过来显示为未提交修改；
+  # 有未暂存改动的文件保持原样，绝不用构建产物覆盖。
+  for file in $clean_generated; do
+    cp "$snapshot/$file" "$file"
+  done
 fi
 
 exit 0

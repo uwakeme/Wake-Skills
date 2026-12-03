@@ -11,7 +11,7 @@
     @keyframes c1b2 { 0%,100% { transform: translateX(64px); } 50% { transform: translateX(-64px); } }
     @keyframes c1rule { 0%,100% { opacity:.4; } 50% { opacity:1; } }
     @keyframes c1brk { 0%,100% { opacity:.28; } 50% { opacity:.8; } }
-    @media (prefers-reduced-motion: reduce){ .an{animation:none !important} }
+    @media (prefers-reduced-motion: reduce){ .an-b1,.an-b2,.an-rule,.an-brk{animation:none !important} }
   </style>
   <defs>
     <linearGradient id="c1bg" x1="0" y1="0" x2="0" y2="1">

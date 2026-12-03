@@ -12,6 +12,14 @@ const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
 const skillMd = (name) =>
   readFileSync(new URL(`../${name}/SKILL.md`, import.meta.url), 'utf8');
 
+test('parseFrontmatter: UTF-8 BOM 与数字缩进块标量可解析', () => {
+  const md = '\ufeff---\nname: alpha\ndescription: |2-\n  触发："测试词"。\n---\n# alpha\n';
+  const { fields, body } = parseFrontmatter(md);
+  assert.equal(fields.name, 'alpha');
+  assert.deepEqual(extractTriggersFromSkillMd(fields.description), ['测试词']);
+  assert.ok(body.startsWith('# alpha'));
+});
+
 test('parseFrontmatter: 折叠块标量 description 并分离正文', () => {
   const md = skillMd('readme-craft');
   const { fields, body } = parseFrontmatter(md);
@@ -61,9 +69,8 @@ test('extractTriggersFromSkillMd: 规范列表超过 7 条（changelog-craft）�
     '更新更新日志',
     '这个版本改了啥',
     '整理 release notes',
-    '提交',
-    'commit',
-    '帮我提交这些改动',
+    '提交前更新 CHANGELOG',
+    '这次提交也维护 CHANGELOG',
   ]);
 });
 

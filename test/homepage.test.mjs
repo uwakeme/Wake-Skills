@@ -41,6 +41,8 @@ test('不再有 homepage-craft v0.1.0 这类漂移数字', () => {
 
 test('详情面板样式与渲染函数存在', () => {
   assert.ok(html.includes('.skill-detail'));
+  assert.ok(html.includes('.skill-detail[hidden] { display: none !important; }'));
+  assert.ok(html.includes('.skill-detail dl { display: grid; gap: 16px; min-width: 0; }'));
   assert.ok(html.includes('renderDetail'));
   assert.ok(html.includes('__renderSkills'));
 });
@@ -52,6 +54,21 @@ test('内联技能数据优先于 fetch，双击打开也能看到列表', () =>
   );
   assert.ok(html.includes('inline && inline.textContent.trim()'), '渲染逻辑应优先读内联数据');
   assert.ok(!html.includes("protocol === 'file:'"), '不应再有 file:// 提前 return 的分支');
+});
+
+test('解析阶段晚于渲染脚本的内联数据，在 DOMContentLoaded 后才读取', () => {
+  let fetched = 0;
+  const { nodes, fireDomReady } = loadRenderer({
+    protocol: 'file:', readyState: 'loading', exposeInline: false,
+    fetchImpl: () => { fetched++; return Promise.reject(new Error('不该 fetch')); },
+  });
+  assert.equal(nodes['skill-list'].children.length, 0, 'DOM 未解析完时不应提前渲染');
+  const inline = createNode('script');
+  inline._text = /<script type="application\/json" id="skill-data">([\s\S]*?)<\/script>/.exec(html)[1].trim();
+  nodes['skill-data'] = inline;
+  fireDomReady();
+  assert.equal(fetched, 0, 'file:// 不应依赖 fetch');
+  assert.equal(nodes['skill-list'].children.length, JSON.parse(inline._text).count);
 });
 
 // ---- 数量表述：锚点区内 / 汉字数词 / 运行时注入 ----
@@ -151,7 +168,10 @@ function allText(node) {
 }
 
 /** 抠出 index.html 里的渲染段，在 Node 里用桩件执行。 */
-function loadRenderer({ protocol = 'http:', hash = '', fetchImpl, inlineData = null } = {}) {
+function loadRenderer({
+  protocol = 'http:', hash = '', fetchImpl, inlineData = null,
+  readyState = 'complete', exposeInline = true,
+} = {}) {
   const start = html.indexOf(MARK);
   assert.ok(start > -1, `index.html 缺少渲染段标记 ${MARK}`);
   // 渲染段结束于它自己的 </script>；页面末尾还有内联数据块，
@@ -162,6 +182,8 @@ function loadRenderer({ protocol = 'http:', hash = '', fetchImpl, inlineData = n
   const nodes = {
     'skill-list': createNode('div'),
     'skill-filters': createNode('div'),
+    'skill-empty': createNode('p'),
+    'action-status': createNode('p'),
     'skill-load-error': errorBox,
   };
   // inlineData 默认取主页里真实内联的那份 JSON（构建期注入）。
@@ -173,9 +195,14 @@ function loadRenderer({ protocol = 'http:', hash = '', fetchImpl, inlineData = n
   } else {
     inlineNode._text = inlineData;
   }
-  nodes['skill-data'] = inlineNode;
+  if (exposeInline) nodes['skill-data'] = inlineNode;
+  nodes['skill-empty'].hidden = true;
+  errorBox.hidden = true;
   const doc = {
     body: createNode('body'),
+    readyState,
+    _handlers: {},
+    addEventListener(type, fn) { (doc._handlers[type] = doc._handlers[type] || []).push(fn); },
     getElementById: (id) => nodes[id] ?? null,
     createElement: createNode,
     createTextNode: (t) => { const n = createNode('#text'); n._text = String(t); return n; },
@@ -192,7 +219,10 @@ function loadRenderer({ protocol = 'http:', hash = '', fetchImpl, inlineData = n
     'document', 'window', 'location', 'navigator', 'fetch', 'setTimeout', 'console',
     `${source}\nreturn window.__renderSkills;`,
   )(doc, win, loc, { clipboard: null }, fetchStub, () => {}, { error: () => {} });
-  return { render, nodes, doc, win, loc };
+  function fireDomReady() {
+    for (const fn of doc._handlers.DOMContentLoaded || []) fn();
+  }
+  return { render, nodes, doc, win, loc, fireDomReady };
 }
 
 test('file:// 下靠内联数据渲染，不发请求、不显示错误提示', () => {
@@ -357,17 +387,17 @@ test('分类筛选：条数、aria-pressed 与过滤结果联动', () => {
   assert.equal(nodes['skill-list'].children.length, data.skills.length, '切回「全部」应复原');
 });
 
-test('分类筛选可用键盘激活（给了 tabindex 就得能回车/空格）', () => {
+test('分类筛选使用原生 button，保留键盘激活与焦点语义', () => {
   const { render, nodes } = loadRenderer();
   render(data);
   const chip = nodes['skill-filters'].children.find((c) => c.textContent === 'design');
-  assert.equal(chip.getAttribute('tabindex'), '0');
-  assert.equal(typeof chip.handlers.keydown[0], 'function', '缺少键盘处理器');
-  let prevented = false;
-  chip.handlers.keydown[0]({ key: 'Enter', preventDefault: () => { prevented = true; } });
-  assert.equal(prevented, true, '激活后应阻止默认行为，否则空格会滚动页面');
+  assert.equal(chip.tagName, 'BUTTON');
+  assert.equal(chip.type, 'button');
+  assert.equal(chip.getAttribute('role'), undefined, '原生按钮不需要再模拟 role');
+  assert.equal(chip.getAttribute('tabindex'), undefined, '原生按钮默认可聚焦');
+  chip.handlers.click[0]();
   assert.equal(nodes['skill-list'].children.length,
-    data.skills.filter((s) => s.category === 'design').length, '回车应等同点击');
+    data.skills.filter((s) => s.category === 'design').length);
 });
 
 test('深链：location.hash 命中 skill 时自动展开详情并标记 aria-expanded', () => {
@@ -380,6 +410,55 @@ test('深链：location.hash 命中 skill 时自动展开详情并标记 aria-ex
   assert.equal(target.children[0].getAttribute('aria-expanded'), 'true');
   const other = items.find((it) => !(it.children[0].getAttribute('aria-label') || '').startsWith('readme-craft'));
   assert.equal(other.children[1].hidden, true, '未命中的详情保持收起');
+});
+
+test('畸形 hash 不抛 URIError，列表仍正常渲染', () => {
+  const { render, nodes } = loadRenderer({ hash: '#%' });
+  assert.doesNotThrow(() => render(data));
+  assert.equal(nodes['skill-list'].children.length, data.skills.length);
+  assert.ok(nodes['skill-list'].children.every((item) => item.children[1].hidden));
+});
+
+test('skill 名与 Object 原型键重名时仍能正常渲染和展开', () => {
+  const custom = {
+    ...data,
+    count: 1,
+    categories: ['design'],
+    skills: [{ ...data.skills[0], name: 'constructor' }],
+  };
+  const { render, nodes } = loadRenderer();
+  assert.doesNotThrow(() => render(custom));
+  const toggle = nodes['skill-list'].children[0].children[0];
+  assert.doesNotThrow(() => toggle.handlers.click[0]());
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+});
+
+test('深链 hash 命中 Object 原型键名（#constructor 等）时不抛异常、不显示加载失败', () => {
+  for (const hash of ['#constructor', '#toString', '#valueOf', '#hasOwnProperty']) {
+    const { render, nodes } = loadRenderer({ hash });
+    assert.doesNotThrow(() => render(data), 'hash ' + hash + ' 不应抛异常');
+    assert.equal(nodes['skill-list'].hidden, false, 'hash ' + hash + ' 下列表不应被隐藏');
+    assert.equal(nodes['skill-load-error'].hidden, true, 'hash ' + hash + ' 下不该显示加载失败');
+    assert.equal(nodes['skill-list'].children.length, data.skills.length);
+  }
+});
+
+test('外部技能数据缺 skills 数组时明确报错', () => {
+  const { render } = loadRenderer();
+  assert.throws(() => render({ count: 0, categories: [] }), /skills/);
+});
+
+test('展开与收起同步无障碍名称和状态', () => {
+  const { render, nodes } = loadRenderer();
+  render(data);
+  const toggle = nodes['skill-list'].children[0].children[0];
+  assert.ok(toggle.getAttribute('aria-label').endsWith('展开详情'));
+  toggle.handlers.click[0]();
+  assert.ok(toggle.getAttribute('aria-label').endsWith('收起详情'));
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+  toggle.handlers.click[0]();
+  assert.ok(toggle.getAttribute('aria-label').endsWith('展开详情'));
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
 });
 
 test('深链：展开详情把 skill 名写进 hash，收起时清除', () => {
@@ -408,4 +487,28 @@ test('skills.json 缺字段时页面不崩（数组类字段兜底）', () => {
   const { render, nodes } = loadRenderer();
   render(payload);
   assert.ok(allText(nodes['skill-list']).includes('y'));
+});
+
+test('skill-toggle 按钮里不嵌套块级元素（button 只允许短语内容）', () => {
+  const BLOCK = new Set(['DIV', 'P', 'UL', 'OL', 'LI', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6',
+    'SECTION', 'ARTICLE', 'TABLE', 'DL', 'DT', 'DD', 'PRE', 'BLOCKQUOTE', 'FIGURE']);
+  const collect = (node, out = []) => { out.push(node.tagName); node.children.forEach((c) => collect(c, out)); return out; };
+  const { render, nodes } = loadRenderer();
+  render(data);
+  assert.ok(nodes['skill-list'].children.length > 0, '列表应有内容');
+  for (const item of nodes['skill-list'].children) {
+    const toggle = item.children[0];
+    assert.equal(toggle.tagName, 'BUTTON');
+    const bad = collect(toggle).filter((t) => BLOCK.has(t));
+    assert.deepEqual(bad, [], '按钮里出现块级元素：' + bad.join(','));
+  }
+});
+
+test('根元素声明 color-scheme: dark，原生滚动条与控件跟随深色', () => {
+  assert.ok(/:root\s*\{[^}]*color-scheme:\s*dark/.test(html), ':root 应声明 color-scheme: dark');
+});
+
+test('主脚本在 reveal 初始化前失败时，.reveal 有定时兜底，不会整页空白', () => {
+  assert.ok(/window\.__revealFailsafe\s*=\s*setTimeout/.test(html), 'head 应有 reveal 兜底定时器');
+  assert.ok(/clearTimeout\(window\.__revealFailsafe\)/.test(html), 'reveal 初始化后应清掉兜底定时器');
 });

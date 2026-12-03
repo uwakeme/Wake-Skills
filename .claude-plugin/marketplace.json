@@ -39,7 +39,7 @@
         "en": "Generate a standardized, human-sounding, GFM-compliant README.md, using AGENTS.md / CLAUDE.md as extra context when present. Auto-generates a matching SVG banner for the top of the README whenever the environment can produce images (hand-written SVG always works). For web-app and tutorial projects it can also drive a browser to capture real UI screenshots and embed them in the README.",
         "zh-CN": "生成标准化、语气人性化、符合 GFM 规范的 README.md，可读取 AGENTS.md / CLAUDE.md 作为补充上下文。环境具备生图条件时（手写 SVG 永远可行），自动生成配套的 README 顶部 SVG banner。web-app / tutorial 类项目还能自动驱动浏览器拍下界面的真实截图并嵌入 README。"
       },
-      "version": "0.3.0",
+      "version": "0.3.1",
       "author": {
         "name": "uwakeme"
       },
@@ -59,7 +59,7 @@
         "en": "Generate GitHub README header banner. Three paths: let an LLM write clean SVG directly (preferred, small and editable), use image AI (Midjourney / DALL-E / SDXL) and vectorize the output, or layer an SVG animation over an AI-generated base image. Output can be static or carry CSS animation; the skill asks up front how many variants you want and which mix of static and animated.",
         "zh-CN": "为 GitHub README 生成顶部 banner / hero 图，支持三条路径：LLM 直接写干净 SVG 代码（首选，轻量可编辑）、图像 AI（Midjourney / DALL-E / SDXL）出位图再矢量化、图像 AI 出底图再叠 SVG 动效层。产物分静态与带 CSS 动画两种形态，生成前先问清要几张、静态动态怎么混。"
       },
-      "version": "0.2.0",
+      "version": "0.2.1",
       "author": {
         "name": "uwakeme"
       },
@@ -75,12 +75,12 @@
     {
       "name": "changelog-craft",
       "source": "./changelog-craft",
-      "description": "Maintain a Keep a Changelog 1.1.0-compliant, human-sounding CHANGELOG.md. Per-commit mode checks whether a change deserves an entry (appended to Unreleased and committed together); release mode consolidates Unreleased into a version section, backfilling from git log.",
+      "description": "Maintain a Keep a Changelog 1.1.0-compliant, human-sounding CHANGELOG.md. Per-commit mode runs only when the user asks for changelog maintenance or the project requires it, drafts entries for confirmation, and never commits automatically; release mode consolidates Unreleased into a version section, backfilling from git log.",
       "description_i18n": {
-        "en": "Maintain a Keep a Changelog 1.1.0-compliant, human-sounding CHANGELOG.md. Per-commit mode checks whether a change deserves an entry (appended to Unreleased and committed together); release mode consolidates Unreleased into a version section, backfilling from git log.",
-        "zh-CN": "维护符合 Keep a Changelog 1.1.0 规范、说人话的 CHANGELOG.md。逐笔模式在提交时判定改动是否值得写一条（追加进 Unreleased 并随本次提交），成段模式在发版时把 Unreleased 归段成新版本并对照 git log 补漏。"
+        "en": "Maintain a Keep a Changelog 1.1.0-compliant, human-sounding CHANGELOG.md. Per-commit mode runs only when the user asks for changelog maintenance or the project requires it, drafts entries for confirmation, and never commits automatically; release mode consolidates Unreleased into a version section, backfilling from git log.",
+        "zh-CN": "维护符合 Keep a Changelog 1.1.0 规范、说人话的 CHANGELOG.md。逐笔模式仅在用户明确要求或项目约定时运行，先展示条目草稿并取得确认，绝不自动提交；成段模式在发版时把 Unreleased 归段成新版本并对照 git log 补漏。"
       },
-      "version": "0.1.0",
+      "version": "0.1.1",
       "author": {
         "name": "uwakeme"
       },
@@ -100,7 +100,7 @@
         "en": "Generate a self-contained review brief when a change is finished: the original requirement with acceptance criteria, the exact change set (working-tree diff or commit range), bug context and the implementer's self-test record, and dimension-specific review checkpoints, so a fresh agent with zero conversation context can independently review the change.",
         "zh-CN": "一轮修改收尾时生成自包含的审查简报：沉淀原始需求与验收标准、bug 现象与根因、圈定本次变更范围（未提交变更或提交区间）、附上实现方自测记录，按需求符合性 / 潜在 bug / 影响面拟好具体审查要点，让没有任何对话上下文的审查 agent 也能独立复查。"
       },
-      "version": "0.2.2",
+      "version": "0.2.3",
       "author": {
         "name": "uwakeme"
       },
@@ -121,7 +121,7 @@
         "en": "Generate a beautiful single-file HTML homepage for an open-source project: scans the repo (manifest, README, screenshots, git metadata) and outputs a GitHub-Pages-ready docs/index.html. Detects and orchestrates installed design skills (frontend-design / ui-ux-pro-max / superdesign) for visual quality, falling back to a built-in design baseline when none are present. Optionally auto-deploys to GitHub Pages (commit + push + enable Pages via gh) after asking the user, who also picks the publishing strategy: ship with the main branch + /docs, or isolate on a dedicated gh-pages branch. After the site is live, it can backfill the public address into the project: a link in the README and the repository's Website field, again as an opt-in choice.",
         "zh-CN": "为开源项目生成优美的单文件 HTML 主页：扫描仓库（manifest、README、截图、git 元信息），产出可直接发布到 GitHub Pages 的 docs/index.html。自动探测并编排已安装的设计类 skill（frontend-design / ui-ux-pro-max / superdesign）提升视觉质量，未安装时退回内置设计基线。生成后可经用户确认自动部署到 GitHub Pages（commit + push + gh 开启 Pages），发布策略由用户决定：随 main 分支 + /docs 同提交同步，或隔离到独立 gh-pages 分支。部署上线后还能把公开地址回填进项目：README 挂一行链接、仓库 Website 字段填上地址，同样由用户勾选。"
       },
-      "version": "0.3.0",
+      "version": "0.3.1",
       "author": {
         "name": "uwakeme"
       },

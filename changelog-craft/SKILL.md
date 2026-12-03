@@ -2,16 +2,17 @@
 name: changelog-craft
 description: |
   维护一份符合 Keep a Changelog 1.1.0 规范、说人话的 CHANGELOG.md。
-  双模式：A 逐笔模式（核心）——命中提交意图时先判定本次改动是否值得写一条，
-  值得就追加进 Unreleased 段并随同一次 commit 提交；B 成段模式（发版时）——
-  把 Unreleased 归段成新版本，必要时对照 git log 补漏。
+  双模式：A 逐笔模式（核心）——只有用户明确要求维护 CHANGELOG，
+  或项目 AGENTS.md / CLAUDE.md 约定提交前检查时，才判定本次改动是否值得写一条；
+  值得就追加进 Unreleased 段，是否随提交由用户授权，本技能不自动 commit。
+  B 成段模式（发版时）——把 Unreleased 归段成新版本，必要时对照 git log 补漏。
 
   触发："生成 CHANGELOG"、"写 changelog"、"更新更新日志"、"这个版本改了啥"、
-  "整理 release notes"，以及提交意图："提交"、"commit"、"帮我提交这些改动"
-  （命中提交意图先过判定规则，再走正常提交流程）。
+  "整理 release notes"、"提交前更新 CHANGELOG"、"这次提交也维护 CHANGELOG"。
+  裸"提交" / "commit" 不触发本技能。
 
   不要在以下情况使用：
-  - 只想发布 GitHub Release → 用 github:release（本技能产出的最新版本段可直接粘给它用）
+  - 只想发布 GitHub Release → 用 github:github-workflow（本技能产出的最新版本段可直接粘给它用）
   - 想连 tag 创建一起管 → readme-craft Step 1.6
   - 生成 API 级接口 diff 清单 → 用专门的 API 文档工具
 risk: safe
@@ -20,7 +21,7 @@ source: "self-authored"
 
 # changelog-craft
 
-维护项目根的 `CHANGELOG.md`：提交时逐笔补 `Unreleased`，发版时归段成版本。格式规范：[Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0)（[中文版](https://keepachangelog.com/zh-CN/1.1.0/)），细则与模板见 `references/format.md`。
+维护项目根的 `CHANGELOG.md`：用户明确要求维护日志，或项目约定提交前检查时，逐笔补 `Unreleased`；发版时归段成版本。格式规范：[Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0)（[中文版](https://keepachangelog.com/zh-CN/1.1.0/)），细则与模板见 `references/format.md`。
 
 ## 设计原则
 
@@ -35,7 +36,9 @@ source: "self-authored"
 
 | 用户意图 | 走哪条 |
 | --- | --- |
-| 提交意图（"提交"、"commit"、"帮我提交这些改动"） | **模式 A**：先过下面的判定规则，再走正常提交流程 |
+| 用户明确要求维护 CHANGELOG / 更新日志（含"提交前更新 CHANGELOG"） | **模式 A**：先过下面的判定规则，再展示条目草稿并取得确认 |
+| 项目 AGENTS.md / CLAUDE.md 约定提交前检查 CHANGELOG，且当前任务进入提交流程 | **模式 A**：按项目约定检查，仍须展示条目草稿并取得确认 |
+| 裸"提交" / "commit" / "帮我提交这些改动"，且没有上述明确要求或项目约定 | **不触发本技能**，按用户要求正常提交 |
 | "生成 / 更新 CHANGELOG"、"这个版本改了啥"、发版语境 | **模式 B** |
 
 ## 模式 A — 逐笔（核心）
@@ -52,11 +55,12 @@ source: "self-authored"
 **流程**：
 
 1. 无条目 → 报告"本次无可写条目"，结束（默认不吵）
-2. 有条目 → 按模式 B Step 4 的撰写规则起草 1-3 条，追加进 `Unreleased` 段对应大类
-3. 项目还没有 `CHANGELOG.md` → **问一次**"要初始化吗"：初始化 = `references/format.md` 的骨架 + SemVer 声明 + 本次条目；**不**主动全量回溯历史（用户要才转模式 B）
-4. `CHANGELOG.md` 加入本次 commit 的 staged 文件一起提交（不另起提交）；报告写了哪些条目
+2. 有条目 → 按模式 B Step 4 的撰写规则起草 1-3 条，先不写入文件
+3. 项目还没有 `CHANGELOG.md` → **问一次**"要初始化吗"：初始化 = `references/format.md` 的骨架 + SemVer 声明 + 本次条目；用户不同意就结束，**不**主动全量回溯历史（用户要才转模式 B）
+4. **提交前展示条目草稿**：列出拟写入的 `Unreleased` 大类与原文，取得用户明确确认后才写入 / 暂存；`ask_user` 不可用时就在回复中展示草稿并询问。未确认只返回草稿，不修改文件
+5. 用户确认条目后写入 `CHANGELOG.md`。**只有用户已明确授权本次提交时**，才把它加入本次 commit 的 staged 文件一起提交（不另起提交）；未授权提交就只保留文件改动并报告，不自动 commit
 
-> 触发机制是提示层约定：建议用户在常维护项目的 `AGENTS.md` / `CLAUDE.md` 里加一行"commit 前按 changelog-craft 检查"。git hook 硬自动化不在本技能范围。
+> 触发机制是提示层约定：建议用户在常维护项目的 `AGENTS.md` / `CLAUDE.md` 里加一行"commit 前按 changelog-craft 检查"。这条约定只让提交流程调用模式 A，不授权本技能自行 commit；仍须展示草稿并取得确认。git hook 硬自动化不在本技能范围。
 
 ## 模式 B — 成段（发版时）
 
@@ -78,13 +82,13 @@ git tag 列表 + 最新 tag；manifest（`package.json` / `pyproject.toml` 等�
 ### Step 3 — 素材归类
 
 - `Unreleased` 现有条目为主，git log 兜底补漏
-- 按 `references/format.md` 的判定树分组；Merge / `chore` / typo 噪音丢弃或归 `Internal Changes`
+- 按 `references/format.md` 的判定树分组；Merge / `chore` / typo 噪音直接丢弃
 - 提交信息看不出用户价值的：看 diff / 文件路径推断；仍判断不了的合并为一句话，实在不行兜底问一次 highlights（一次问完，不逐条追问）
 
 ### Step 4 — 撰写（两模式共用）
 
 - **每条 entry 写"使用者可感知的变化"，不复述 commit message**——规范反模式第一条就是 commit log dump（`fix bug` → 修了什么、影响谁）
-- 面向使用者写，不面向协作者写：纯内部重构归 `Internal Changes` 一笔带过
+- 面向使用者写，不面向协作者写：纯内部重构归 `Changed` 一笔带过
 - 条目带 short-hash 链接（文件底部引用区）
 - 反 AI 味：破折号节制、不堆形容词、每条是完整的句子
 
@@ -106,7 +110,7 @@ git tag 列表 + 最新 tag；manifest（`package.json` / `pyproject.toml` 等�
 | --- | --- |
 | 逐笔模式项目还没有 CHANGELOG.md | 问一次初始化；不主动全量回溯 |
 | 非 git 仓库 | 模式 B 无法跑（没有历史）；模式 A 仍可用（只有 Unreleased） |
-| 提交信息全是噪音，推不出条目 | 兜底问一次 highlights；问不出就如实写一条 `Internal Changes` |
+| 提交信息全是噪音，推不出条目 | 兜底问一次 highlights；问不出就如实写一条 `Changed`（注明是内部改动） |
 | 用户中途说"这条别写" | 删掉该条目，不追问 |
 | `.bak` 已存在 | 改用时间戳备份名，不覆盖旧备份 |
 
@@ -115,7 +119,7 @@ git tag 列表 + 最新 tag；manifest（`package.json` / `pyproject.toml` 等�
 | 想要…… | 用什么 |
 | --- | --- |
 | 写 / 更新 CHANGELOG.md | **changelog-craft**（本技能） |
-| 发布 GitHub Release | `github:release`（本技能产出的最新版本段可直接粘给它） |
+| 发布 GitHub Release | `github:github-workflow`（本技能产出的最新版本段可直接粘给它） |
 | 打 tag | readme-craft Step 1.6 或手动 |
 | README 本身 | readme-craft |
 | README banner | readme-banner |

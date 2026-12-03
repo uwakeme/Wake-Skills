@@ -1,7 +1,7 @@
 {
   "name": "changelog-craft",
-  "version": "0.1.0",
-  "description": "Maintain a Keep a Changelog 1.1.0-compliant, human-sounding CHANGELOG.md. Per-commit mode checks whether a change deserves an entry (appended to Unreleased and committed together); release mode consolidates Unreleased into a version section, backfilling from git log.",
+  "version": "0.1.1",
+  "description": "Maintain a Keep a Changelog 1.1.0-compliant, human-sounding CHANGELOG.md. Per-commit mode runs only when the user asks for changelog maintenance or the project requires it, drafts entries for confirmation, and never commits automatically; release mode consolidates Unreleased into a version section, backfilling from git log.",
   "author": { "name": "uwakeme" },
   "license": "MIT",
   "skills": "."

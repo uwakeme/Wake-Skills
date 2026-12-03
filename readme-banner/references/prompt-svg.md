@@ -34,7 +34,7 @@
   font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif"
 - 主标题字号 56-72px、加粗（font-weight 700）
 - 副标题 20-24px、常规字重
-- 排版：项目名 + tagline 左对齐，距左边 80px、距上 1/3 处
+- 排版：项目名 + tagline 居中（text-anchor="middle"，x 取画布中点 640）
 - 元素克制：最多 3 个视觉元素（标题 / 副标题 / 点缀符号）
 - 技术栈标签如要放，用 <text> 平铺，**不要**花哨矩形 chip
 - 角标（可选）：右下角小字写仓库 URL，font-size 14px，颜色比副色再低一档
@@ -80,7 +80,7 @@
 - 副标题 20-24px、常规字重
 - 排版：**文字居中**（text-anchor="middle"，x 取画布中点 640）
 - 元素克制：最多 4 个动画元素
-- 装饰母题：**用直线型元素**（斜向光带、扫描线、斜纹、直角括号）；**禁止圆圈 / 同心环**
+- 装饰母题：形状不设限；默认推荐直线型元素（斜向光带、扫描线、斜纹、直角括号）
 - 角标（可选）：底部小字写仓库 URL，font-size 13-14px
 ```
 
@@ -96,8 +96,7 @@
 - ❌ 禁止光栅图（<image> 嵌 base64 PNG）——体积会爆
 - ❌ 禁止 CSS 的 transform 与 SVG transform 属性写在同一个元素上（CSS 会覆盖属性）→ 位移放外层 <g>，旋转缩放放内层元素
 - ❌ 禁止文字做持续循环动画——文字只做一次性入场
-- ❌ 禁止用圆圈 / 同心环作装饰
-- ✅ 仅用 <text>、<rect>、<path>、<line>、<g>、<defs>、<linearGradient>、<radialGradient> 这些基础元素
+- ✅ 仅用 <text>、<rect>、<circle>、<line>、<path>、<g>、<defs>、<linearGradient>、<radialGradient> 这些基础元素
 - ✅ 加 <title> 和 <desc> 元素做无障碍，并加 role="img"
 - ✅ 每个动画元素在**元素属性**上写静态基线（opacity / stroke-opacity），不依赖 CSS 才可见
 - ✅ @media (prefers-reduced-motion: reduce) 的选择器必须指向**真实存在的类名**
@@ -138,10 +137,10 @@ keyframes 的具体写法见 `references/motion.md` §4，可直接照抄后改�
 如果用户选了「A+B 都要各出 3 张」，在主模板开头加：
 
 ```text
-请生成 **3 个不同构图**的 SVG 变体，分别用以下侧重点：
-- 变体 1：左对齐，右侧留白 + 单个几何符号点缀
-- 变体 2：居中布局，标题 + 副标题居中，下方一行技术栈
-- 变体 3：分栏布局，左侧文字 + 右侧装饰性几何图案（如圆/线条抽象画）
+请生成 **3 个不同构图**的 SVG 变体，文字一律居中，分别用以下侧重点：
+- 变体 1：极简留白，只有标题 + 副标题，底部一条细线
+- 变体 2：标题 + 副标题居中，下方一行技术栈
+- 变体 3：标题 + 副标题居中，两侧或四角加装饰性几何图形
 
 每个变体独立输出，单独用 ```svg ... ``` 包起来，前面标注「变体 1」「变体 2」「变体 3」。
 ```

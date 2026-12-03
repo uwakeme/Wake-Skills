@@ -14,7 +14,7 @@ const SENTENCE_END = '。';
  * 返回的 description 因此是多行文本，调用方需要单行时自行折叠。
  */
 export function parseFrontmatter(text) {
-  const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n*/.exec(text);
+  const m = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---\r?\n*/.exec(text);
   if (!m) return { fields: {}, body: text };
   const fields = {};
   const lines = m[1].split(/\r?\n/);
@@ -23,7 +23,7 @@ export function parseFrontmatter(text) {
     const kv = /^([A-Za-z_][\w-]*):\s*(.*)$/.exec(line);
     if (!kv) continue;
     const [, key, raw] = kv;
-    if (raw === '|' || raw === '>' || raw === '|-' || raw === '>-') {
+    if (/^[|>](?:[1-9][+-]?|[+-][1-9]?)?$/.test(raw)) {
       const buf = [];
       let j = i + 1;
       for (; j < lines.length; j += 1) {

@@ -16,13 +16,12 @@ Tagline: {{TAGLINE}}
 Tech stack (small text, optional): {{TECH_STACK}}
 
 Visual requirements:
-- Aspect ratio: 4:1 (1280x320 or 1500x500)
+- Aspect ratio: 4:1 (1280x320)；需要更高分辨率时用 3:1 (1500x500)
 - Background style: {{STYLE}}
   - minimal-light: pure white (#ffffff) or off-white (#f6f8fa), no patterns
   - dark-tech: deep dark (#0d1117) or subtle dark gradient (max 2 colors)
   - gradient-colorful: smooth linear gradient, 2 colors max, dark to accent
-- Typography: clean sans-serif, bold project name on the left, smaller tagline below
-- One subtle geometric accent on the right side (a single circle, line, or abstract shape)
+- One subtle geometric accent kept clear of the canvas center (a single line, shape, or abstract form)
 - Text color: high contrast against background
   - light bg: dark text (#1f2328)
   - dark bg: light text (#f0f6fc)
@@ -36,7 +35,7 @@ Strict constraints:
 - Empty space is important — keep it clean and breathing
 - No watermark
 
-Output: PNG, 1280x320, no watermark
+Output: PNG, 1280x320（或上面选定的 1500x500）, no watermark
 ```
 
 ---
@@ -73,7 +72,7 @@ Output: PNG, 1280x320, no watermark
 
 ```text
 - NO text, NO letters, NO words, NO numbers anywhere in the image
-- Keep the LEFT or CENTER 55% of the canvas visually quiet — simple flat background only
+- Keep the CENTER 55% of the canvas visually quiet — simple flat background only
   (typography and the animated overlay layer will be added on top)
 - The image must be compressible: prefer flat large color areas over gradients and fine noise
 - Output PNG or JPEG, 1280x320
@@ -164,9 +163,9 @@ gradient mesh, 3d render, glass, reflection, neon
 如果用户选了「A+B 都要各出 3 张」，在主模板后追加：
 
 ```text
-Generate 3 different compositional variants:
-- Variant 1: Left-aligned text composition with empty right side
-- Variant 2: Centered composition with symmetric geometry
+Generate 3 different compositional variants (no text in any of them — typography is added later in the center):
+- Variant 1: Minimal composition with a single accent on one side, center kept empty
+- Variant 2: Symmetric composition with accents framing the center
 - Variant 3: Asymmetric composition with diagonal or scattered elements
 
 For each variant, output the image separately.

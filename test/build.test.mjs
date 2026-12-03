@@ -2,12 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, cpSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import {
   buildSkillRecords,
   buildSkillsJson,
+  parseGitHubUrl,
+  validateSkillEntry,
   injectMeta,
   injectHeroCount,
   injectInlineData,
@@ -49,6 +51,26 @@ function fixture(name, content) {
   writeFileSync(file, content, 'utf8');
   return file;
 }
+
+test('parseGitHubUrl: 保留仓库名中的点并剥离 .git', () => {
+  assert.deepEqual(parseGitHubUrl('git@github.com:fork-user/wake.skills.git'), {
+    user: 'fork-user', repo: 'wake.skills',
+  });
+  assert.deepEqual(parseGitHubUrl('https://github.com/fork-user/wake.skills.git/'), {
+    user: 'fork-user', repo: 'wake.skills',
+  });
+  assert.deepEqual(parseGitHubUrl('https://notgithub.com/fork-user/wake.skills'), {
+    user: 'uwakeme', repo: 'wake-skills',
+  });
+});
+
+test('validateSkillEntry: 拒绝路径穿越、目录外 source 与重复名称', () => {
+  assert.ok(validateSkillEntry({ name: '../outside', source: '../outside' }));
+  assert.ok(validateSkillEntry({ name: 'alpha', source: './beta' }));
+  const seen = new Set();
+  assert.equal(validateSkillEntry({ name: 'alpha', source: './alpha' }, seen), '');
+  assert.ok(validateSkillEntry({ name: 'alpha', source: './alpha' }, seen));
+});
 
 test('每个已登记 skill 都产出记录且字段齐全', () => {
   const { records, warnings } = buildSkillRecords(repoRoot);
@@ -167,6 +189,21 @@ test('injectReadme: 只改标题行版本与触发词行，手写描述段落原
   assert.ok(out.includes('这是手写的描述段落，含 **粗体** 与 `行内代码`。'), '手写描述不得被改写');
   assert.ok(out.includes('beta 的手写描述。') && out.includes('尾部内容不该被动。'));
   assert.equal(injectReadme(out, records), out, '重复注入应幂等');
+});
+
+test('injectReadme: 已有技能缺触发词行时补齐，不覆盖手写描述', () => {
+  const readme = '## 当前 skill\n\n### [alpha](./alpha) `v0.0.1`\n\n手写描述。\n\n## 安装\n';
+  const out = injectReadme(readme, [{ name: 'alpha', version: '1.0.0', triggers: ['新词'] }]);
+  assert.ok(out.includes('### [alpha](./alpha) `v1.0.0`\n\n手写描述。\n\n触发词：`新词`。'));
+  assert.equal(injectReadme(out, [{ name: 'alpha', version: '1.0.0', triggers: ['新词'] }]), out);
+});
+
+test('injectReadme: 围栏代码里的示例标题与触发词不被修改', () => {
+  const example = '```md\n### [alpha](./alpha) `v0.0.1`\n\n触发词：`示例旧词`。\n```';
+  const readme = `## 当前 skill\n\n${example}\n\n### [alpha](./alpha) \`v0.0.1\`\n\n真实描述。\n\n触发词：\`真实旧词\`。\n\n## 安装\n`;
+  const out = injectReadme(readme, [{ name: 'alpha', version: '1.0.0', triggers: ['新词'] }]);
+  assert.ok(out.includes(example), '围栏示例必须逐字保留');
+  assert.ok(out.includes('### [alpha](./alpha) `v1.0.0`\n\n真实描述。\n\n触发词：`新词`。'));
 });
 
 test('injectReadme: 未登记的段落保持原样', () => {
@@ -516,4 +553,53 @@ test('injectReadme: README 没有「当前 skill」段时不硬塞', () => {
   const readme = '# 标题\n\n正文。\n';
   const records = [{ name: 'x', version: '1.0.0', triggers: ['t'] }];
   assert.equal(injectReadme(readme, records), readme, '找不到锚点段应原样返回');
+});
+
+test('--check 端到端：主页注入锚点缺失时退出码为 1', () => {
+  const root = mkdtempSync(join(tmpdir(), 'build-broken-anchor-'));
+  mkdirSync(join(root, 'docs'));
+  mkdirSync(join(root, '.claude-plugin'));
+  mkdirSync(join(root, 'alpha'));
+  cpSync(join(repoRoot, 'scripts'), join(root, 'scripts'), { recursive: true });
+  writeFileSync(join(root, '.claude-plugin', 'marketplace.json'), JSON.stringify({
+    version: '1.0.0',
+    plugins: [{
+      name: 'alpha', source: './alpha', version: '1.0.0', category: 'design',
+      description: 'Alpha', description_i18n: { 'zh-CN': 'Alpha' }, keywords: [],
+    }],
+  }));
+  writeFileSync(join(root, 'alpha', 'SKILL.md'), '---\nname: alpha\ndescription: |\n  触发："测试"。\n---\n# alpha\n');
+  writeFileSync(join(root, 'README.md'), '## 当前 skill\n');
+  writeFileSync(join(root, 'docs', 'index.html'), '<html><body>缺少注入锚点</body></html>\n');
+  const script = join(root, 'scripts', 'build-site-data.mjs');
+  const r = spawnSync(process.execPath, [script, '--check'], { cwd: root, encoding: 'utf8' });
+  assert.equal(r.status, 1, `缺少锚点必须失败：\n${r.stdout}\n${r.stderr}`);
+  assert.match(r.stderr, /主页注入锚点缺失/);
+});
+
+test('injectReadme: 找不到「## 当前 skill」段时把未补的 skill 记进 warnings', () => {
+  const warnings = [];
+  const readme = '# 标题\n\n正文。\n';
+  const out = injectReadme(readme, [{ name: 'x', version: '1.0.0', triggers: ['t'] }], warnings);
+  assert.equal(out, readme, '找不到锚点段应原样返回');
+  assert.equal(warnings.length, 1, '应有一条告警');
+  assert.match(warnings[0], /当前 skill/);
+  assert.match(warnings[0], /x/);
+});
+
+test('injectReadme: 段落标题格式不对（#### 或裸名字）时告警，避免补出重复段落', () => {
+  const warnings = [];
+  const readme = '## 当前 skill\n\n#### [alpha](./alpha) `v0.1.0`\n\n描述。\n\n## 安装\n';
+  const out = injectReadme(readme, [{ name: 'alpha', version: '1.0.0', triggers: ['新词'] }], warnings);
+  assert.equal(warnings.length, 1, '应有一条标题格式告警');
+  assert.match(warnings[0], /alpha/);
+  assert.match(warnings[0], /### \[alpha\]/);
+  assert.ok(out.includes('### [alpha](./alpha) `v1.0.0`'), '仍按原行为补骨架');
+});
+
+test('injectReadme: 一切正常时不产生告警', () => {
+  const warnings = [];
+  const readme = '## 当前 skill\n\n### [a](./a) `v1.0.0`\n\n描述。\n\n触发词：`x`。\n\n## 安装\n';
+  injectReadme(readme, [{ name: 'a', version: '1.0.0', triggers: ['x'] }], warnings);
+  assert.deepEqual(warnings, []);
 });
