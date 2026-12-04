@@ -23,7 +23,7 @@ source: "self-authored"
 
 - **极简优先**：banner 是 README 的"门面"，但不是主角。3 个视觉元素以内最稳（标题 / 副标题 / 一个点睛符号）。
 - **可缩放**：默认输出 SVG 矢量图，文件 < 6KB，渲染清晰。
-- **支持 dark/light 双主题**：配色用 GitHub 调色板变量，颜色选两组相近的深色 / 浅色。
+- **支持 dark/light 双主题**：配色取 GitHub 调色板里的具体色值（写 hex），不要用 CSS 变量（GitHub 不解析，会回退成黑色）；颜色选两组相近的深色 / 浅色。
 - **无障碍**：必须加 `<title>` 和 `<desc>`，文字用系统字体栈。
 
 ## Inputs to collect
